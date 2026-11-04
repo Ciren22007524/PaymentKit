@@ -1,0 +1,17 @@
+name: Java CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: mvn -B -ntp install
+      - run: mvn -B -ntp -f examples/library-consumer/pom.xml verify
+      - run: python3 scripts/smoke.py
