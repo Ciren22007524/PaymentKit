@@ -1,6 +1,6 @@
 # MVP 驗證狀態
 
-本次交付是可執行的模擬收款 MVP 基礎。不能視為真實 Sandbox／正式收款已驗收。
+可執行模擬收款與 LINE Pay Offline v4 Sandbox。自動化使用本機金流 stub，商家 Sandbox 與正式收款留待外部驗收。
 
 | 規劃項目 | 狀態與證據 |
 | --- | --- |
@@ -14,10 +14,10 @@
 | 鏡頭輸入路徑 | Chromium 合成鏡頭測試通過；切換訂單後丟棄過期辨識結果 |
 | 真實手機 HTTPS 鏡頭 | 未執行；仍須手機、HTTPS 與瀏覽器實機驗收 |
 | 另一個 Java 專案引用 | 獨立 `examples/library-consumer` 測試通過，僅引用安裝至 Maven 本地庫的 library |
-| 台灣 Sandbox 85 元付款 | 未執行；缺少已核對的官方合約、商家設定與測試碼 |
-| 真實金流拒絕及退款查詢 | 未完成；實驗性 v4 adapter 不將未知回應當成拒絕，退款查詢尚未實作；Demo 禁止啟用 Sandbox |
+| 台灣 Sandbox 85 元付款 | 待商家驗收；此環境代理對 Sandbox API 回傳 CONNECT 403 |
+| Offline v4 合約測試 | 本機 HTTP 測試涵蓋簽章、商品明細、19 位數交易 ID、逾時查詢原單、拒絕與退款明細關聯；Spring 測試確認 Sandbox 設定與缺少憑證的啟動行為 |
 | GitHub Actions | 已加入 Java 17 建置、獨立 consumer 與 HTTP smoke；遠端執行結果尚未確認 |
 
-本機測試：library 15、Demo 24、獨立 consumer 1，合計 **40 個測試，0 失敗、0 錯誤、0 跳過**。另有 HTTP smoke 與 mobile Chromium smoke；兩者不是 JUnit 計數的一部分。
+本次 Java 17 本機測試為 library 16、Demo 28、獨立 consumer 1，合計 **45 個測試，0 失敗、0 錯誤、0 跳過**。另執行 HTTP smoke；表中的 Chromium 結果來自原 MVP 驗證。
 
-執行命令、設定方式見 README。官方合約與 Sandbox 的具體待辦見 [sandbox.md](sandbox.md)。
+執行命令、設定方式見 README。Sandbox 設定與待驗收項目見 [sandbox.md](sandbox.md)。

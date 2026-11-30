@@ -23,7 +23,7 @@ public final class LinePayClient {
     private final ObjectMapper json = new ObjectMapper();
 
     public LinePayClient(URI base, String channelId, String secret) {
-        this(base, channelId, secret, defaultHttp(), Duration.ofSeconds(15));
+        this(base, channelId, secret, defaultHttp(), Duration.ofSeconds(45));
     }
     public LinePayClient(URI base, String channelId, String secret, HttpClient http, Duration timeout) {
         if (base == null || base.getHost() == null || base.getUserInfo() != null || base.getQuery() != null

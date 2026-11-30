@@ -38,13 +38,17 @@ class TransactionStore {
     boolean claimRefund(String id, String operator) {
         return db.update("UPDATE payment_transaction SET status='REFUND_PENDING',refund_operator=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='PAID'", operator, id) == 1;
     }
+    void recordPendingRefundId(String id, String refundId) {
+        db.update("UPDATE payment_transaction SET refund_transaction_id=? WHERE id=? AND status='REFUND_PENDING' AND refund_transaction_id IS NULL",
+                refundId, id);
+    }
     void checkedPending(String id, Transaction.Status expected) {
         if (expected == PAYMENT_PENDING || expected == REFUND_PENDING)
             db.update("UPDATE payment_transaction SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=?", id, expected.name());
     }
     void finish(String id, Transaction.Status expected, Transaction.Status status, String platformId, String refundId, String code) {
-        db.update("UPDATE payment_transaction SET status=?, platform_transaction_id=COALESCE(?,platform_transaction_id), refund_transaction_id=COALESCE(?,refund_transaction_id), result_code=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=?",
-                status.name(), platformId, refundId, safeCode(code), id, expected.name());
+        db.update("UPDATE payment_transaction SET status=?, platform_transaction_id=COALESCE(?,platform_transaction_id), refund_transaction_id=COALESCE(?,refund_transaction_id), result_code=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=? AND (refund_transaction_id IS NULL OR refund_transaction_id=COALESCE(?,refund_transaction_id))",
+                status.name(), platformId, refundId, safeCode(code), id, expected.name(), refundId);
     }
     private String safeCode(String code) { return code != null && code.matches("[A-Za-z0-9_]{1,64}") ? code : "UNKNOWN"; }
     static final class MissingTransaction extends RuntimeException {}

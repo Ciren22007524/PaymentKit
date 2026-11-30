@@ -20,11 +20,13 @@ class PersistenceTest {
         Transaction pay=first.create(85,"cashier","mock"); assertTrue(first.claimPayment(pay.id()));
         Transaction refund=first.create(85,"cashier","mock"); first.claimPayment(refund.id());
         first.finish(refund.id(),PAYMENT_PENDING,PAID,"123",null,"0000"); first.claimRefund(refund.id(),"admin");
+        first.recordPendingRefundId(refund.id(), "456");
         db.execute("SHUTDOWN");
         TransactionStore restarted=new TransactionStore(new JdbcTemplate(new DriverManagerDataSource(url,"sa","")));
         assertEquals(PAYMENT_PENDING,restarted.get(pay.id()).status());
         assertEquals(pay.orderId(),restarted.get(pay.id()).orderId()); assertFalse(restarted.claimPayment(pay.id()));
         assertEquals(REFUND_PENDING,restarted.get(refund.id()).status()); assertEquals("123",restarted.get(refund.id()).platformTransactionId());
+        assertEquals("456", restarted.get(refund.id()).refundTransactionId());
         assertFalse(restarted.claimRefund(refund.id(),"admin")); assertEquals(2,restarted.pending("mock").size());
     }
 }

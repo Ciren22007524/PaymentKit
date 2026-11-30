@@ -2,7 +2,7 @@
 
 LINE Pay 實體掃碼收款 MVP：Java 17 library + Spring Boot 手機收款台。台灣 TWD、整數金額，預設為**模擬模式，不會扣款**。
 
-目前可建置並驗證模擬收款、原子送單、持久化、查詢與退款狀態。**Sandbox 接線尚待官方合約核對，不能視為可正式收款或已完成 Sandbox 驗收。** 詳見 [Sandbox 驗證清單](docs/sandbox.md)。
+已接上 LINE Pay Offline v4 Sandbox 的付款、查詢及退款。本機自動化測試以 HTTP stub 驗證官方文件的請求及回應格式，商家 Sandbox 與正式付款留待驗收。啟用方式見 [Sandbox 設定與驗收](docs/sandbox.md)。
 
 ## 建置及啟動
 
@@ -45,7 +45,7 @@ java -jar payment-demo/target/payment-demo-0.1.0-SNAPSHOT.jar
 - 後端驗證金額並產生唯一商家訂單。付款端點只接受交易 ID 與付款碼，不接受客戶端覆寫金額。
 - 資料庫先以條件更新將 CREATED 改為 PAYMENT_PENDING，提交後才呼叫金流。同一筆交易最多送出一次；送單後當機也不自動重送。
 - 未知結果保持確認中；可按「查詢原交易」，亦會每 30 秒查詢待確認資料。重啟後以原訂單查詢。查詢無結果不代表可安全重送。
-- 僅在成功結果具備平台 ID、可信金額與幣別且相符時標記 PAID；金額異常保留資料供人工處理。
+- 僅在成功結果具備平台 ID、相符的金額與幣別時標記 PAID；金額異常保留資料供人工處理。
 - 退款需 ADMIN、CSRF token、原付款關聯與原子送單；未知退款結果只查詢、不重送。保存退款 ID、操作人及最後更新時間。MVP 每筆付款最多送出一次退款；明確退款拒絕後保留結果並交由人工處理，避免舊查詢回應與再次退款互相干擾。這是交易狀態紀錄，尚非完整不可變稽核帳本。
 - 畫面明顯標示 MOCK／SANDBOX，交易記錄其模式；切換模式不能對舊模式交易送單或查詢。
 
@@ -65,7 +65,7 @@ H2 檔案資料庫適合單一 Demo 實例，請勿以多個 JVM 同時開啟同
 </dependency>
 ```
 
-[examples/library-consumer](examples/library-consumer) 是獨立 Maven 專案，沒有 Demo／Spring／資料庫依賴，使用本地 HTTP stub 驗證引用與付款解析。其測試資料並非官方合約證據。目前尚不發佈遠端套件。
+[examples/library-consumer](examples/library-consumer) 是獨立 Maven 專案，沒有 Demo／Spring／資料庫依賴，使用本地 HTTP stub 驗證引用與付款解析。其測試資料由本機 stub 提供。目前尚不發佈遠端套件。
 
 ## 手機版瀏覽器驗證（可選）
 

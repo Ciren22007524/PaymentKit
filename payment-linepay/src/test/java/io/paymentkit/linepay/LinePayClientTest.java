@@ -7,6 +7,9 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -49,6 +52,29 @@ class LinePayClientTest {
         server.createContext("/",exchange->{exchange.sendResponseHeaders(503,-1);exchange.close();});
         assertThrows(LinePayClient.TransportException.class,()->client().post("/v4/test",Map.of()));
     }
+    @Test void postTimesOutWhileWaitingForResponseHeaders() {
+        AtomicInteger attempts = new AtomicInteger();
+        CountDownLatch release = new CountDownLatch(1);
+        server.createContext("/", exchange -> {
+            try {
+                exchange.getRequestBody().readAllBytes();
+                attempts.incrementAndGet();
+                release.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                exchange.close();
+            }
+        });
+        var client = new LinePayClient(base, "channel", "secret", HttpClient.newHttpClient(), Duration.ofSeconds(1));
+        try {
+            assertThrows(LinePayClient.TransportException.class, () -> client.post("/v4/test", Map.of()));
+            assertEquals(1, attempts.get());
+        } finally {
+            release.countDown();
+        }
+    }
+
     @Test void rejectsInsecureRemoteAndMissingCredentials() {
         assertThrows(IllegalArgumentException.class,()->new LinePayClient(URI.create("http://example.com"),"id","secret"));
         assertThrows(IllegalArgumentException.class,()->new LinePayClient(base,"", "secret"));

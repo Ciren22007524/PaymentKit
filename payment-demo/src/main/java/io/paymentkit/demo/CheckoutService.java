@@ -40,7 +40,7 @@ public class CheckoutService {
         if (tx.platformTransactionId() == null || !store.claimRefund(id, operator))
             throw new Conflict("此交易目前無法退款；結果不明時請先查詢");
         Result result;
-        try { result = gateway.refund(tx.platformTransactionId(), tx.amount()); }
+        try { result = gateway.refundFull(tx.orderId(), tx.platformTransactionId(), tx.amount()); }
         catch (RuntimeException e) { result = Result.unknown(); }
         applyRefund(tx, result);
         return store.get(id);
@@ -51,7 +51,7 @@ public class CheckoutService {
         try {
             if (tx.status() == PAYMENT_PENDING) applyPayment(tx, gateway.findPayment(tx.orderId()));
             else if (tx.status() == REFUND_PENDING)
-                applyRefund(tx, gateway.findRefund(tx.orderId(), tx.platformTransactionId(), tx.amount()));
+                applyRefund(tx, gateway.findRefund(tx.orderId(), tx.platformTransactionId(), tx.amount(), tx.refundTransactionId()));
         } catch (RuntimeException ignored) { /* Durable pending state is retained. Do not log provider payloads. */ }
         finally { store.checkedPending(tx.id(), tx.status()); } // Rotate unresolved rows so later batches are not starved.
         return store.get(id);
@@ -73,7 +73,11 @@ public class CheckoutService {
         store.finish(tx.id(), PAYMENT_PENDING, matches ? PAID : AMOUNT_MISMATCH, result.transactionId(), null, result.code());
     }
     private void applyRefund(Transaction tx, Result result) {
-        if (result == null || result.outcome() == null || result.outcome() == Outcome.UNKNOWN) return;
+        if (result == null || result.outcome() == null) return;
+        if (result.outcome() == Outcome.UNKNOWN) {
+            if (validId(result.transactionId())) store.recordPendingRefundId(tx.id(), result.transactionId());
+            return;
+        }
         if (result.outcome() == Outcome.DECLINED) {
             store.finish(tx.id(), REFUND_PENDING, REFUND_DECLINED, null, null, result.code()); return;
         }

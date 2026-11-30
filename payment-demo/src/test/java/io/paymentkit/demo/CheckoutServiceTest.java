@@ -63,7 +63,7 @@ class CheckoutServiceTest {
         Transaction result = service.pay(tx.id(),"key"); assertEquals(AMOUNT_MISMATCH,result.status());
         assertNotNull(result.platformTransactionId());
         assertThrows(CheckoutService.Conflict.class,()->service.refund(tx.id(),"admin"));
-        verify(gateway,never()).refund(anyString(),anyLong());
+        verify(gateway,never()).refundFull(anyString(),anyString(),anyLong());
     }
     @Test void currencyMismatchIsNotPaid() {
         Transaction tx = create(); when(gateway.pay(any())).thenReturn(new Result(Outcome.COMPLETED,"p1",85L,"USD","0000"));
@@ -83,30 +83,42 @@ class CheckoutServiceTest {
         Transaction tx=create(); when(gateway.pay(any())).thenReturn(paid(85)); return service.pay(tx.id(),"key");
     }
     @Test void refundIsLinkedAuthorizedOperatorRecordedAndNotRepeated() {
-        Transaction tx=paidTransaction(); when(gateway.refund(tx.platformTransactionId(),85)).thenReturn(new Result(Outcome.COMPLETED,"r1",85L,"TWD","0000"));
+        Transaction tx=paidTransaction(); when(gateway.refundFull(tx.orderId(),tx.platformTransactionId(),85)).thenReturn(new Result(Outcome.COMPLETED,"r1",85L,"TWD","0000"));
         Transaction result=service.refund(tx.id(),"admin"); assertEquals(REFUNDED,result.status());
         assertEquals(tx.platformTransactionId(),result.platformTransactionId()); assertEquals("r1",result.refundTransactionId());
         assertEquals("admin",result.refundOperator());
         assertThrows(CheckoutService.Conflict.class,()->service.refund(tx.id(),"admin"));
-        verify(gateway,times(1)).refund(tx.platformTransactionId(),85);
+        verify(gateway,times(1)).refundFull(tx.orderId(),tx.platformTransactionId(),85);
     }
     @Test void refundTimeoutOnlyQueriesAndNeverResends() {
-        Transaction tx=paidTransaction(); when(gateway.refund(anyString(),anyLong())).thenReturn(Result.unknown());
+        Transaction tx=paidTransaction(); when(gateway.refundFull(anyString(),anyString(),anyLong())).thenReturn(Result.unknown());
         assertEquals(REFUND_PENDING,service.refund(tx.id(),"admin").status());
         assertThrows(CheckoutService.Conflict.class,()->service.refund(tx.id(),"admin"));
-        when(gateway.findRefund(tx.orderId(),tx.platformTransactionId(),85)).thenReturn(new Result(Outcome.COMPLETED,"r1",85L,"TWD","0000"));
+        when(gateway.findRefund(tx.orderId(),tx.platformTransactionId(),85,null)).thenReturn(new Result(Outcome.COMPLETED,"r1",85L,"TWD","0000"));
         assertEquals(REFUNDED,service.reconcile(tx.id()).status());
-        verify(gateway,times(1)).refund(anyString(),anyLong());
+        verify(gateway,times(1)).refundFull(anyString(),anyString(),anyLong());
     }
+    @Test void usesAcknowledgedRefundIdForLaterReconciliation() {
+        Transaction tx = paidTransaction();
+        when(gateway.refundFull(tx.orderId(), tx.platformTransactionId(), 85))
+                .thenReturn(new Result(Outcome.UNKNOWN, "r1", null, null, "UNKNOWN"));
+        Transaction pending = service.refund(tx.id(), "admin");
+        assertEquals(REFUND_PENDING, pending.status());
+        assertEquals("r1", pending.refundTransactionId());
+        when(gateway.findRefund(tx.orderId(), tx.platformTransactionId(), 85, "r1"))
+                .thenReturn(new Result(Outcome.COMPLETED, "r1", 85L, "TWD", "0000"));
+        assertEquals(REFUNDED, service.reconcile(tx.id()).status());
+    }
+
     @Test void refundMismatchIsNotRefunded() {
-        Transaction tx=paidTransaction(); when(gateway.refund(anyString(),anyLong())).thenReturn(new Result(Outcome.COMPLETED,"r1",80L,"TWD","0000"));
+        Transaction tx=paidTransaction(); when(gateway.refundFull(anyString(),anyString(),anyLong())).thenReturn(new Result(Outcome.COMPLETED,"r1",80L,"TWD","0000"));
         assertEquals(REFUND_MISMATCH,service.refund(tx.id(),"admin").status());
     }
     @Test void explicitRefundDeclineKeepsOriginalPayment() {
-        Transaction tx=paidTransaction(); when(gateway.refund(anyString(),anyLong())).thenReturn(new Result(Outcome.DECLINED,null,null,null,"DENIED"));
+        Transaction tx=paidTransaction(); when(gateway.refundFull(anyString(),anyString(),anyLong())).thenReturn(new Result(Outcome.DECLINED,null,null,null,"DENIED"));
         Transaction result=service.refund(tx.id(),"admin"); assertEquals(REFUND_DECLINED,result.status()); assertEquals(tx.platformTransactionId(),result.platformTransactionId());
         assertThrows(CheckoutService.Conflict.class,()->service.refund(tx.id(),"admin"));
-        verify(gateway,times(1)).refund(anyString(),anyLong());
+        verify(gateway,times(1)).refundFull(anyString(),anyString(),anyLong());
     }
     @Test void unresolvedFirstBatchDoesNotStarveLaterOrders() {
         TransactionStore store=new TransactionStore(db);
