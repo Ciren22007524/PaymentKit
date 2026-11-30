@@ -16,9 +16,9 @@ class GatewayConfig {
                                 @Value("${linepay.channel-id:}") String channel,
                                 @Value("${linepay.channel-secret:}") String secret) {
         return switch (mode) {
-            case "mock" -> new MockLinePay();
+            case "mock", "disabled" -> new MockLinePay();
             case "sandbox" -> new LinePayOfflineV4(new LinePayClient(SANDBOX, channel, secret));
-            default -> throw new IllegalArgumentException("Only mock and sandbox modes are supported");
+            default -> throw new IllegalArgumentException("Only mock, sandbox and disabled modes are supported");
         };
     }
 }

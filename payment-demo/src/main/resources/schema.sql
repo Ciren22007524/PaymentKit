@@ -14,3 +14,13 @@ CREATE TABLE IF NOT EXISTS payment_transaction (
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
 CREATE INDEX IF NOT EXISTS payment_pending_idx ON payment_transaction(status, updated_at);
+
+CREATE TABLE IF NOT EXISTS online_order (
+    id VARCHAR(20) PRIMARY KEY,
+    merchant_id VARCHAR(10) NOT NULL,
+    amount BIGINT NOT NULL CHECK (amount > 0),
+    method VARCHAR(8) NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    trade_id VARCHAR(20),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL
+);

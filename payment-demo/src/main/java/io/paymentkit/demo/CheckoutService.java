@@ -17,6 +17,7 @@ public class CheckoutService {
         this.store = store; this.gateway = gateway; this.mode = mode;
     }
     Transaction create(long amount, String operator) {
+        if ("disabled".equals(mode)) throw new Conflict("門市收款已停用");
         if (amount < 1 || amount > 1_000_000) throw new IllegalArgumentException("金額需為 1 至 1,000,000 元整數");
         return store.create(amount, operator, mode);
     }

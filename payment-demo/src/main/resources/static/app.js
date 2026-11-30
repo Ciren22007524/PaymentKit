@@ -38,7 +38,46 @@ async function submitCode(value, expectedId = active?.id) {
   try { select(await api(`/transactions/${id}/pay`, 'POST', {oneTimeKey:value})); }
   finally { value = ''; await refresh(); }
 }
+const onlineLabels = {Credit:'信用卡', ATM:'ATM 轉帳', CVS:'超商代碼'};
+async function refreshOnline() {
+  if (!session.onlineMethods.length) return;
+  const rows = await api('/online/orders');
+  const container = $('online-orders');
+  container.replaceChildren();
+  if (!rows.length) container.textContent = '尚無網路訂單。';
+  for (const order of rows) {
+    const row = document.createElement('article');
+    row.className = 'transaction';
+    const title = document.createElement('p');
+    title.textContent = `NT$ ${order.amount} · ${onlineLabels[order.method]} · ${order.status === 'PAID' ? '已付款' : '待付款確認'} · ${order.id}`;
+    row.append(title);
+    if (order.status !== 'PAID') {
+      const link = document.createElement('a');
+      link.href = order.checkoutUrl;
+      link.textContent = '開啟結帳連結';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      const query = document.createElement('button');
+      query.type = 'button'; query.className = 'secondary'; query.textContent = '查詢原訂單';
+      query.addEventListener('click', () => act(query, async () => {
+        await api(`/online/orders/${order.id}/reconcile`, 'POST');
+        await refreshOnline();
+      }));
+      if (order.checkoutAvailable) row.append(link);
+      row.append(query);
+    }
+    container.append(row);
+  }
+}
+$('online-form').addEventListener('submit', event => {
+  event.preventDefault();
+  act(event.submitter, async () => {
+    await api('/online/orders', 'POST', {amount:Number($('online-amount').value), method:$('online-method').value});
+    await refreshOnline();
+  });
+});
 async function refresh() {
+  await refreshOnline();
   const rows = await api('/transactions');
   const container = $('transactions'); container.replaceChildren();
   if (!rows.length) container.textContent = '尚無交易。';
@@ -104,6 +143,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stopC
   try {
     session = await api('/session'); $('operator').textContent = session.user;
     $('mode').textContent = session.mode === 'mock' ? '模擬模式 · 不會扣款。可用 mock-approved、mock-declined、mock-timeout、mock-mismatch 測試。' : 'Sandbox 模式 · 僅使用官方測試付款碼，不代表正式收款。';
+    $('offline-checkout').hidden = session.mode === 'disabled';
+    $('create-offline').disabled = session.mode === 'disabled';
+    if (session.mode === 'disabled') $('mode').textContent = '門市收款已停用。';
+    if (session.onlineMethods.length) {
+      $('online-checkout').hidden = false;
+      $('online-method').replaceChildren(...session.onlineMethods.map(method => new Option(onlineLabels[method], method)));
+    }
     await refresh(); polling = setInterval(() => { if (!document.hidden) refresh().catch(e => error(e.message)); }, 5000);
   } catch (e) { error(e.message); }
 })();

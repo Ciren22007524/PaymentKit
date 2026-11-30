@@ -31,7 +31,7 @@ try {
  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin+'/');
  await page.locator('#username').fill('cashier');await page.locator('#password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();
- await page.getByRole('heading',{name:'手機就是收款台。'}).waitFor();
+ await page.getByRole('heading',{name:'收款台'}).waitFor();
  await page.locator('#amount').fill('85');await page.getByRole('button',{name:'建立交易',exact:true}).click();
  await page.locator('#code').waitFor({state:'visible'});await page.locator('#code').fill('mock-approved');await page.getByRole('button',{name:'送出付款'}).click();
  await page.getByText('已付款',{exact:true}).waitFor();assert.equal(await page.locator('#code').inputValue(),'');

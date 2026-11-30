@@ -25,6 +25,6 @@ class GatewayConfigTest {
                 .run(app -> assertThat(app.getStartupFailure()).hasRootCauseMessage("Channel credentials required"));
         context.withPropertyValues("linepay.mode=production")
                 .run(app -> assertThat(app.getStartupFailure())
-                        .hasRootCauseMessage("Only mock and sandbox modes are supported"));
+                        .hasRootCauseMessage("Only mock, sandbox and disabled modes are supported"));
     }
 }

@@ -1,6 +1,8 @@
 # PaymentKit
 
-LINE Pay 實體掃碼收款 MVP：Java 17 library + Spring Boot 手機收款台。台灣 TWD、整數金額，預設為**模擬模式，不會扣款**。
+PaymentKit 提供台灣 TWD 整數金額的門市收款與網路結帳。Java 17 LINE Pay library 搭配 Spring Boot 收款台，預設只啟用門市模擬收款。
+
+門市可使用 LINE Pay Offline v4，網路可按需開啟綠界信用卡、ATM 和超商代碼。兩個渠道可獨立配置。詳見 [網路結帳與收款配置](docs/online-checkout.md)。
 
 已接上 LINE Pay Offline v4 Sandbox 的付款、查詢及退款。本機自動化測試以 HTTP stub 驗證官方文件的請求及回應格式，商家 Sandbox 與正式付款留待驗收。啟用方式見 [Sandbox 設定與驗收](docs/sandbox.md)。
 

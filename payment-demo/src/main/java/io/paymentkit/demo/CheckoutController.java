@@ -16,14 +16,19 @@ import java.util.*;
 class CheckoutController {
     private final CheckoutService service;
     private final String mode;
-    CheckoutController(CheckoutService service, @Value("${linepay.mode:mock}") String mode) { this.service = service; this.mode = mode; }
+    private final org.springframework.beans.factory.ObjectProvider<OnlineCheckout> online;
+    CheckoutController(CheckoutService service, @Value("${linepay.mode:mock}") String mode,
+                       org.springframework.beans.factory.ObjectProvider<OnlineCheckout> online) {
+        this.service = service; this.mode = mode; this.online = online;
+    }
     record Amount(@Min(1) @Max(1_000_000) long amount) {}
     record Code(@NotBlank @Size(max = 256) String oneTimeKey) {
         @Override public String toString() { return "Code[REDACTED]"; }
     }
     @GetMapping("/session") Map<String, Object> session(Principal principal, CsrfToken csrf,
                                                      jakarta.servlet.http.HttpServletRequest request) {
-        return Map.of("user", principal.getName(), "admin", request.isUserInRole("ADMIN"), "mode", mode,
+        OnlineCheckout gateway = online.getIfAvailable();
+        return Map.of("onlineMethods", gateway == null ? List.of() : gateway.methods(), "user", principal.getName(), "admin", request.isUserInRole("ADMIN"), "mode", mode,
                 "csrfHeader", csrf.getHeaderName(), "csrfToken", csrf.getToken());
     }
     @PostMapping("/transactions") ResponseEntity<Transaction> create(@Valid @RequestBody Amount amount, Principal principal) {

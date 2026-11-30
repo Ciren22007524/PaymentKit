@@ -4,16 +4,24 @@
 <body>
 <header><span class="brand">PAYMENTKIT</span><span id="operator"></span></header>
 <main>
-<div class="heading"><p>LINE PAY · TWD</p><h1>手機就是收款台。</h1><p>輸入金額，掃描顧客付款碼，確認交易結果。</p></div>
+<div class="heading"><h1>收款台</h1></div>
 <p id="mode" class="notice" role="status"></p>
 <div id="error" class="error" role="alert" hidden></div>
-<section class="checkout">
+<section id="offline-checkout" class="checkout">
 <h2>新增收款</h2>
-<form id="amount-form"><label for="amount">收款金額（新臺幣）</label><div class="amount-input"><span>NT$</span><input id="amount" type="number" inputmode="numeric" min="1" max="1000000" step="1" required placeholder="85"></div><button type="submit">建立交易</button></form>
+<form id="amount-form"><label for="amount">收款金額（新臺幣）</label><div class="amount-input"><span>NT$</span><input id="amount" type="number" inputmode="numeric" min="1" max="1000000" step="1" required placeholder="85"></div><button id="create-offline" type="submit" disabled>建立交易</button></form>
 <div id="payment" hidden><p id="current-order"></p>
 <form id="code-form"><label for="code">顧客付款碼／Sandbox 測試碼</label><input id="code" type="password" autocomplete="off" maxlength="256" required placeholder="貼上或由掃描器輸入"><button type="submit">送出付款</button></form>
 <button id="camera" class="secondary" type="button">開啟手機鏡頭</button><button id="stop-camera" class="secondary" type="button" hidden>關閉鏡頭</button><video id="preview" playsinline muted hidden></video><p class="hint">鏡頭需 HTTPS 與瀏覽器掃碼支援；也可手動貼上或使用外接掃描器。</p></div>
 </section>
-<section><div class="section-title"><h2>最近交易</h2><button id="refresh" class="secondary" type="button">重新整理</button></div><p class="hint">確認中代表結果尚未確定，請查詢原交易，勿建立新交易重複扣款。</p><div id="transactions" aria-live="polite"></div></section>
-</main><footer>PaymentKit · 實體掃碼收款 MVP</footer>
+<section id="online-checkout" class="checkout" hidden>
+<h2>網路結帳 · 綠界測試環境</h2>
+<form id="online-form"><label for="online-amount">結帳金額（新臺幣）</label>
+<input id="online-amount" type="number" min="1" max="1000000" step="1" required>
+<label for="online-method">付款方式</label><select id="online-method"></select>
+<button type="submit">建立結帳連結</button></form>
+<h3>最近網路訂單</h3><div id="online-orders"></div>
+</section>
+<section><div class="section-title"><h2>最近門市交易</h2><button id="refresh" class="secondary" type="button">重新整理</button></div><p class="hint">確認中代表結果尚未確定，請查詢原交易，勿建立新交易重複扣款。</p><div id="transactions" aria-live="polite"></div></section>
+</main><footer>PaymentKit</footer>
 </body></html>
