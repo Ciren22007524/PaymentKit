@@ -1,63 +1,128 @@
 # PaymentKit
 
-PaymentKit 提供台灣 TWD 整數金額的門市收款與網路結帳。Java 17 LINE Pay library 搭配 Spring Boot 收款台，預設只啟用門市模擬收款。
+[![CI](https://github.com/Ciren22007524/PaymentKit/actions/workflows/ci.yml/badge.svg)](https://github.com/Ciren22007524/PaymentKit/actions/workflows/ci.yml)
 
-門市可使用 LINE Pay Offline v4，網路可按需開啟綠界信用卡、ATM 和超商代碼。兩個渠道可獨立配置。詳見 [網路結帳與收款配置](docs/online-checkout.md)。
+台灣小店的**收款工具包**：門市用 LINE Pay 掃碼收款，網路訂單用綠界（信用卡、ATM、超商代碼）結帳。以新台幣整數金額為單位。
 
-已接上 LINE Pay Offline v4 Sandbox 的付款、查詢及退款。本機自動化測試以 HTTP stub 驗證官方文件的請求及回應格式，商家 Sandbox 與正式付款留待驗收。啟用方式見 [Sandbox 設定與驗收](docs/sandbox.md)。
+包含兩個部分：
 
-## 建置及啟動
+- **`payment-linepay`**：可以給其他 Java 專案引用的 LINE Pay Offline v4 library，只依賴 Java 標準 HTTP 與 Jackson
+- **`payment-demo`**：Spring Boot 收款台，示範怎麼安全地使用這個 library，並串接綠界網路結帳
 
-需要完整 JDK 17 與 Maven 3.9+（只有 JRE 不足以編譯）。
+<img src="docs/screenshots/cashier-mobile.png" width="300" alt="手機版收款台：模擬模式收款 85 元，交易已付款" />
+
+> **狀態**：LINE Pay Offline v4 Sandbox 的付款、查詢、退款已串接，本機測試以 HTTP stub 依官方文件驗證請求與回應格式；商家 Sandbox 實測與正式付款尚未驗收。預設只啟用**模擬收款**。
+
+## 金流最難的地方：結果不明
+
+呼叫金流時最常見的問題不是「失敗」，而是「**不知道有沒有成功**」：送單後逾時、程式當機、網路斷線。這時候如果直接重送，客人可能被扣兩次錢。
+
+PaymentKit 的設計都圍繞這件事：
+
+| 原則 | 做法 |
+| --- | --- |
+| **同一筆交易最多送出一次** | 送單前先用資料庫條件更新把狀態從 `CREATED` 改成 `PAYMENT_PENDING`，提交成功才呼叫金流；兩個請求同時送單時只有一個會成功。送單後當機也不自動重送 |
+| **結果不明就查，不重送** | 逾時或重啟後維持「確認中」，用**原訂單編號**向金流查詢；查詢沒有結果也不代表可以安全重送 |
+| **成功要驗證，不只看回應碼** | 只有在回應帶有平台交易 ID，且金額與幣別都相符時才標記 `PAID`；金額不符標記 `AMOUNT_MISMATCH`，保留資料供人工處理，並禁止一般退款 |
+| **金額由後端決定** | 付款端點只接受交易 ID 與付款碼，客戶端不能覆寫金額；後端產生唯一的商家訂單編號 |
+| **退款同樣只送一次** | 需要 ADMIN 權限與 CSRF token；未知的退款結果只查詢、不重送 |
+| **通知可以重複送達** | 綠界付款通知先驗證檢查碼（CheckMacValue，常數時間比較）、商店、原訂單、金額與付款方式，相同通知重送也不會重複入帳 |
+| **敏感資料不落地** | 付款碼只存在請求記憶體，不寫入資料庫或日誌，送出後畫面立即清空 |
+
+## 交易狀態
+
+```mermaid
+stateDiagram-v2
+  [*] --> CREATED: 建立訂單（後端決定金額）
+  CREATED --> PAYMENT_PENDING: 條件更新成功才送單
+  PAYMENT_PENDING --> PAID: 成功且金額、幣別相符
+  PAYMENT_PENDING --> AMOUNT_MISMATCH: 成功但金額不符（人工處理）
+  PAYMENT_PENDING --> DECLINED: 明確拒絕
+  PAYMENT_PENDING --> PAYMENT_PENDING: 結果不明 → 每 30 秒查詢原訂單
+  PAID --> REFUND_PENDING: ADMIN 全額退款（只送一次）
+  REFUND_PENDING --> REFUNDED: 成功且金額相符
+  REFUND_PENDING --> REFUND_MISMATCH: 金額不符（人工處理）
+  REFUND_PENDING --> REFUND_DECLINED: 明確拒絕（人工處理）
+```
+
+每個轉移都是資料庫的條件更新（「目前狀態必須是 X 才能改成 Y」），所以重複的回應、晚到的查詢結果都不會把狀態改錯。
+
+## 架構
+
+| 模組 | 內容 | 依賴 |
+| --- | --- | --- |
+| `payment-linepay` | `LinePayOffline`：付款、付款查詢、退款、退款查詢；`LinePayClient`：UTF-8 HMAC-SHA256 簽章，HTTP 傳輸**不自動重送** | Java HTTP、Jackson（不依賴 Spring） |
+| `payment-demo` | 收款台畫面、交易狀態機（`CheckoutService`）、持久化（`TransactionStore`，H2）、綠界網路結帳（`EcpayGateway`）、Spring Security 登入與角色 | Spring Boot 3.5、`payment-linepay` |
+| `examples/library-consumer` | 獨立 Maven 專案，證明 library 可以在沒有 Spring／資料庫的專案裡使用 | `payment-linepay` |
+
+收款渠道可以獨立開關：門市（`LINEPAY_MODE=mock｜sandbox｜disabled`）與網路（`ECPAY_ENABLED`、`ECPAY_METHODS=Credit,ATM,CVS`）。設定方式見[網路結帳與收款配置](docs/online-checkout.md)。
+
+**技術棧**：Java 17 ・ Spring Boot 3.5 ・ Spring Security ・ H2 ・ Maven 多模組 ・ JUnit 5 ・ Playwright（瀏覽器測試）・ GitHub Actions
+
+## 本機執行
+
+需要完整 JDK 17 與 Maven 3.9 以上（只有 JRE 無法編譯）。
 
 ```sh
 mvn -B -ntp clean install
-mvn -B -ntp -f examples/library-consumer/pom.xml verify
-python3 scripts/smoke.py  # 可選：啟動、HTTP 收退款與整個程序重啟測試
 ```
 
-在根目錄啟動；先透過安全的環境設定提供兩組不同、至少 12 字元的密碼：
+啟動前先設定兩組不同、至少 12 個字元的密碼（請透過安全的環境設定提供）：
 
-- `DEMO_CASHIER_PASSWORD`：帳號 `cashier`，可收款及查詢。
-- `DEMO_ADMIN_PASSWORD`：帳號 `admin`，另可全額退款。
+| 環境變數 | 帳號 | 權限 |
+| --- | --- | --- |
+| `DEMO_CASHIER_PASSWORD` | `cashier` | 收款、查詢 |
+| `DEMO_ADMIN_PASSWORD` | `admin` | 另可全額退款 |
 
 ```sh
 java -jar payment-demo/target/payment-demo-0.1.0-SNAPSHOT.jar
 ```
 
-預設綁定 `127.0.0.1:8080`，瀏覽器登入後開啟收款台。從根目錄啟動時，資料持久化在忽略版控的 `data/paymentkit.mv.db`；停止及重啟須沿用同一個工作目錄或設定固定 `DEMO_DB_URL`。請備份資料檔；不要刪除資料庫來重試結果不明的付款。`DEMO_DB_PASSWORD` 可設定資料庫密碼。
+開啟 `http://127.0.0.1:8080` 登入收款台。
 
-手機連線須部署於可信任的 HTTPS 入口，搭配 `SERVER_ADDRESS` 設定及安全網路；啟用 `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`。不要直接把 HTTP Basic／登入密碼暴露在公開 HTTP。此版本以兩組後端帳號示範操作授權，不含多店／多租戶隔離。
+### 試一筆模擬收款
 
-## 模擬驗證
-
-輸入 **85** → 建立交易 → 在付款碼欄位輸入：
+輸入金額 **85** → 建立交易 → 在付款碼欄位輸入：
 
 | 測試碼 | 預期結果 |
 | --- | --- |
 | `mock-approved` | 已付款；可由 admin 全額退款 |
 | `mock-declined` | 付款失敗 |
-| `mock-timeout` | 付款確認中；查詢維持未知，不再次送單 |
+| `mock-timeout` | 付款確認中；查詢維持未知，不會再次送單 |
 | `mock-mismatch` | 金額異常；保留平台 ID，禁止一般退款 |
 
-**模擬模式請勿輸入真實付款碼。** 鏡頭、手動欄位與外接掃描器均呼叫同一付款 API。付款碼只暫存於輸入與請求記憶體，不寫資料庫或日誌；頁面送出後清空。不要啟用請求本文／金流回應的除錯日誌。
+**模擬模式請勿輸入真實付款碼。** 鏡頭、手動輸入與外接掃描器都呼叫同一個付款 API。
 
-## 交易安全及恢復
+## 測試
 
-- 後端驗證金額並產生唯一商家訂單。付款端點只接受交易 ID 與付款碼，不接受客戶端覆寫金額。
-- 資料庫先以條件更新將 CREATED 改為 PAYMENT_PENDING，提交後才呼叫金流。同一筆交易最多送出一次；送單後當機也不自動重送。
-- 未知結果保持確認中；可按「查詢原交易」，亦會每 30 秒查詢待確認資料。重啟後以原訂單查詢。查詢無結果不代表可安全重送。
-- 僅在成功結果具備平台 ID、相符的金額與幣別時標記 PAID；金額異常保留資料供人工處理。
-- 退款需 ADMIN、CSRF token、原付款關聯與原子送單；未知退款結果只查詢、不重送。保存退款 ID、操作人及最後更新時間。MVP 每筆付款最多送出一次退款；明確退款拒絕後保留結果並交由人工處理，避免舊查詢回應與再次退款互相干擾。這是交易狀態紀錄，尚非完整不可變稽核帳本。
-- 畫面明顯標示 MOCK／SANDBOX，交易記錄其模式；切換模式不能對舊模式交易送單或查詢。
+```sh
+mvn -B -ntp clean install                                  # 兩個模組的單元與整合測試
+mvn -B -ntp -f examples/library-consumer/pom.xml verify    # 獨立專案引用 library
+python3 scripts/smoke.py                                   # 啟動服務，用 HTTP 收款、退款，再整個程序重啟驗證持久化
+```
 
-H2 檔案資料庫適合單一 Demo 實例，請勿以多個 JVM 同時開啟同一資料檔。未提供正式商家營運所需的帳戶管理、備援與監控。
+共 50 個測試案例，涵蓋：
 
-## 模組與另一個 Java 專案引用
+- LINE Pay：HMAC 簽章、依官方文件格式的請求與回應解析、逾時不重送
+- 交易狀態機：同時送單只成功一次、結果不明時查詢、金額不符、退款只送一次、重啟後恢復
+- 綠界：官方 SHA-256 檢查碼範例、通知驗證與重放、查單、商店隔離
+- 權限：未登入、角色、CSRF
 
-`payment-linepay` 只有 Java HTTP/HMAC 與 Jackson，不依賴 Spring、Demo Controller、資料表或 UI。`LinePayOffline` 提供付款／付款查詢／退款／退款查詢介面；`LinePayClient` 提供 UTF-8 HMAC-SHA256 簽章與無自動重送的 HTTP 傳輸。
+### 手機版瀏覽器測試（可選）
 
-先在本專案 `mvn install`，另一個專案加入：
+以臨時資料庫、隨機帳密與手機 viewport 啟動收款台，驗證登入、付款、逾時查詢、退款介面，以及合成鏡頭的輸入路徑與過期的掃碼結果不會套用到新訂單。需要 Node.js 18 以上與 Chromium；測試依賴裝在 checkout 外，不影響 Java 執行環境：
+
+```sh
+npm install --prefix /tmp/paymentkit-browser --no-audit --no-fund playwright-core@1.56.1
+PLAYWRIGHT_CORE_PATH=/tmp/paymentkit-browser/node_modules/playwright-core/index.mjs \
+  CHROMIUM_EXECUTABLE=/usr/bin/chromium node scripts/browser-smoke.mjs
+```
+
+可用 `SCREENSHOT_PATH` 輸出截圖。**合成鏡頭不能取代手機 HTTPS 實機驗收。** 各項驗證的狀態與證據見 [validation.md](docs/validation.md)。
+
+## 在其他 Java 專案使用 library
+
+先在本專案執行 `mvn install`，再加入：
 
 ```xml
 <dependency>
@@ -67,23 +132,11 @@ H2 檔案資料庫適合單一 Demo 實例，請勿以多個 JVM 同時開啟同
 </dependency>
 ```
 
-[examples/library-consumer](examples/library-consumer) 是獨立 Maven 專案，沒有 Demo／Spring／資料庫依賴，使用本地 HTTP stub 驗證引用與付款解析。其測試資料由本機 stub 提供。目前尚不發佈遠端套件。
-
-## 手機版瀏覽器驗證（可選）
-
-需要 Node.js 18+ 與 Chromium。瀏覽器測試依賴安裝於 checkout 外，不影響 Java runtime：
-
-```sh
-npm install --prefix /tmp/paymentkit-browser --no-audit --no-fund playwright-core@1.56.1
-PLAYWRIGHT_CORE_PATH=/tmp/paymentkit-browser/node_modules/playwright-core/index.mjs \
-  CHROMIUM_EXECUTABLE=/usr/bin/chromium node scripts/browser-smoke.mjs
-```
-
-測試以臨時資料庫、隨機帳密及手機 viewport 啟動 Demo，驗證登入、付款、逾時查詢、退款介面，以及合成鏡頭的輸入路徑與過期掃碼結果不會套到新訂單。可用 `SCREENSHOT_PATH` 輸出截圖。**合成鏡頭不能取代手機 HTTPS 實機驗收。**
+範例見 [examples/library-consumer](examples/library-consumer)。目前尚未發布到遠端套件庫。
 
 ## API
 
-所有 API 需登入。`GET /api/session` 取得 CSRF header 名稱與 token，變更請求須帶該 header 並保留同一 session。
+所有 API 都需要登入。`GET /api/session` 取得 CSRF header 名稱與 token，變更請求要帶這個 header 並沿用同一個 session。
 
 | 方法 | 路徑 | 用途 |
 | --- | --- | --- |
@@ -91,7 +144,26 @@ PLAYWRIGHT_CORE_PATH=/tmp/paymentkit-browser/node_modules/playwright-core/index.
 | GET | `/api/transactions` | 最新 100 筆 |
 | GET | `/api/transactions/{id}` | 查詢持久化狀態 |
 | POST | `/api/transactions/{id}/pay` | `{ "oneTimeKey": "…" }` 送單 |
-| POST | `/api/transactions/{id}/reconcile` | 查詢金流原交易 |
+| POST | `/api/transactions/{id}/reconcile` | 向金流查詢原交易 |
 | POST | `/api/transactions/{id}/refund` | ADMIN 全額退款 |
+| POST | `/payments/ecpay/notify` | 綠界付款通知（驗證檢查碼後處理） |
 
-CI 使用 Java 17，執行雙模組測試及獨立 consumer 驗證。實機 Sandbox、官方測試碼與手機 HTTPS 鏡頭驗收屬待完成的外部驗證，不能由本機 stub 取代。
+## 部署與使用限制
+
+- **資料**：從根目錄啟動時存在 `data/paymentkit.mv.db`（不進版控）；重啟要沿用同一個工作目錄，或設定固定的 `DEMO_DB_URL`，`DEMO_DB_PASSWORD` 可設定資料庫密碼。請備份資料檔，**不要刪除資料庫來重試結果不明的付款**。H2 檔案資料庫只適合單一實例，不要讓多個 JVM 同時開同一個檔案。
+- **連線**：預設只綁定 `127.0.0.1`。手機連線要部署在可信任的 HTTPS 入口，設定 `SERVER_ADDRESS` 並啟用 `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`；不要把登入密碼暴露在公開 HTTP。
+- **日誌**：不要開啟請求本文或金流回應的除錯日誌。
+- **模式**：畫面明顯標示 MOCK／SANDBOX，交易會記錄建立時的模式；切換模式後，不能對舊模式的交易送單或查詢。
+- **範圍**：以兩組後端帳號示範權限，不含多店／多租戶隔離、帳戶管理、備援與監控。每筆付款最多退款一次，明確拒絕後交由人工處理。交易紀錄是狀態紀錄，不是完整的不可變稽核帳本。綠界的信用卡退款由商家後台處理。
+
+## 文件
+
+| 文件 | 內容 |
+| --- | --- |
+| [online-checkout.md](docs/online-checkout.md) | 綠界網路結帳、收款渠道設定、商家驗收步驟 |
+| [sandbox.md](docs/sandbox.md) | LINE Pay Sandbox 設定與驗收 |
+| [validation.md](docs/validation.md) | 自動化與手機瀏覽器驗證 |
+
+## License
+
+[MIT](LICENSE)
