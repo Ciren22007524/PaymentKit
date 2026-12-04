@@ -101,12 +101,22 @@ mvn -B -ntp -f examples/library-consumer/pom.xml verify    # 獨立專案引用 
 python3 scripts/smoke.py                                   # 啟動服務，用 HTTP 收款、退款，再整個程序重啟驗證持久化
 ```
 
-共 50 個測試案例，涵蓋：
+共 53 個測試案例，涵蓋：
 
 - LINE Pay：HMAC 簽章、依官方文件格式的請求與回應解析、逾時不重送
 - 交易狀態機：同時送單只成功一次、結果不明時查詢、金額不符、退款只送一次、重啟後恢復
 - 綠界：官方 SHA-256 檢查碼範例、通知驗證與重放、查單、商店隔離
 - 權限：未登入、角色、CSRF
+
+### 並發壓力測試
+
+| 情境 | 結果 |
+| --- | --- |
+| 同一筆交易同時 1,000 個付款請求 | 金流只被呼叫 **1 次** |
+| 500 筆不同交易同時付款 | 每筆恰好送出 **1 次** |
+| 同一筆付款同時 200 個退款請求 | 退款只送出 **1 次** |
+
+每次 CI 都會跑。k6 效能測試的腳本與結果見 [docs/benchmark.md](docs/benchmark.md)。
 
 ### 手機版瀏覽器測試（可選）
 
@@ -163,6 +173,7 @@ PLAYWRIGHT_CORE_PATH=/tmp/paymentkit-browser/node_modules/playwright-core/index.
 | [online-checkout.md](docs/online-checkout.md) | 綠界網路結帳、收款渠道設定、商家驗收步驟 |
 | [sandbox.md](docs/sandbox.md) | LINE Pay Sandbox 設定與驗收 |
 | [validation.md](docs/validation.md) | 自動化與手機瀏覽器驗證 |
+| [benchmark.md](docs/benchmark.md) | 並發壓力測試結果與 k6 效能量測 |
 
 ## License
 
