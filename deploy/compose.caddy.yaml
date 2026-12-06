@@ -1,0 +1,25 @@
+# 有自己的網域、主機有公開 IP 時：Caddy 自動申請 HTTPS 憑證。
+#   docker compose -f docker-compose.yml -f deploy/compose.caddy.yaml up -d --build
+# 需要在 .env 設 DOMAIN（DNS A 紀錄要先指到這台主機），防火牆開 80、443。
+services:
+  app:
+    environment:
+      # 對外是 HTTPS，登入 cookie 只走加密連線
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+
+  caddy:
+    image: caddy:2.10-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?請在 .env 設定 DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  caddy-data:

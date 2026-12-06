@@ -1,0 +1,11 @@
+**/target
+data
+.git
+.github
+.idea
+docs
+loadtest
+examples
+cloudflare/node_modules
+**/*.iml
+.env

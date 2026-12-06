@@ -1,0 +1,20 @@
+# 一行啟動收款台（模擬模式，不會連到真的 LINE Pay／綠界）：
+#   docker compose up -d --build
+# 開 http://localhost:8080 ；登入密碼看 docker compose logs app
+name: paymentkit
+
+services:
+  app:
+    build: .
+    image: paymentkit/payment-demo
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:8080"
+    volumes:
+      - data:/app/data
+    restart: unless-stopped
+
+volumes:
+  data:

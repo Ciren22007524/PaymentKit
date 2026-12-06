@@ -1,0 +1,20 @@
+# Render Blueprint：Dashboard → New → Blueprint，選這個 repo。
+# 免費方案閒置 15 分鐘會休眠、磁碟不保留（重啟後交易紀錄清空，適合展示）。
+services:
+  - type: web
+    name: paymentkit
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /login
+    autoDeploy: true
+    envVars:
+      - key: LINEPAY_MODE
+        value: mock
+      - key: SERVER_SERVLET_SESSION_COOKIE_SECURE
+        value: "true"
+      # 建立時 Render 會要求填入；兩組不同、至少 12 個字元
+      - key: DEMO_CASHIER_PASSWORD
+        sync: false
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false

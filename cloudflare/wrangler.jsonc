@@ -1,0 +1,25 @@
+{
+  // Cloudflare Containers（需要 Workers 付費方案）。步驟：
+  //   cd cloudflare && npm ci && npx wrangler login
+  //   npx wrangler secret put DEMO_CASHIER_PASSWORD
+  //   npx wrangler secret put DEMO_ADMIN_PASSWORD
+  //   npx wrangler deploy
+  "name": "paymentkit-demo",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-11",
+  "workers_dev": true,
+  "preview_urls": false,
+  "containers": [
+    {
+      "class_name": "PaymentDemo",
+      "image": "../Dockerfile",
+      "image_build_context": "..",
+      "instance_type": "basic",
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "class_name": "PaymentDemo", "name": "PAYMENT_DEMO" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PaymentDemo"] }]
+}

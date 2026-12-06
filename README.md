@@ -59,26 +59,36 @@ stateDiagram-v2
 
 **技術棧**：Java 17 ・ Spring Boot 3.5 ・ Spring Security ・ H2 ・ Maven 多模組 ・ JUnit 5 ・ Playwright（瀏覽器測試）・ GitHub Actions
 
-## 本機執行
+## 快速開始
 
-需要完整 JDK 17 與 Maven 3.9 以上（只有 JRE 無法編譯）。
+只需要 [Docker](https://docs.docker.com/get-docker/)，不用裝 JDK、Maven。
+
+```sh
+git clone https://github.com/Ciren22007524/PaymentKit.git
+cd PaymentKit
+docker compose up -d --build
+docker compose logs app | grep -A3 自動產生   # 查看自動產生的登入密碼
+```
+
+開 `http://localhost:8080` 登入收款台。預設是**模擬模式**，不會連到真的 LINE Pay／綠界。
+
+| 帳號 | 權限 |
+| --- | --- |
+| `cashier` | 收款、查詢 |
+| `admin` | 另可全額退款 |
+
+密碼第一次啟動時隨機產生並保存在資料 volume，重啟後不變；想用自己的密碼，`cp .env.example .env` 後填 `DEMO_CASHIER_PASSWORD`／`DEMO_ADMIN_PASSWORD`（兩組不同、至少 12 個字元）。
+
+驗證整個流程：`python3 scripts/docker_smoke.py`（登入 → 收款 → 權限檢查 → 退款）。
+
+### 不用 Docker（開發時）
+
+需要完整 JDK 17 與 Maven 3.9 以上：
 
 ```sh
 mvn -B -ntp clean install
+DEMO_CASHIER_PASSWORD=... DEMO_ADMIN_PASSWORD=... java -jar payment-demo/target/payment-demo-0.1.0-SNAPSHOT.jar
 ```
-
-啟動前先設定兩組不同、至少 12 個字元的密碼（請透過安全的環境設定提供）：
-
-| 環境變數 | 帳號 | 權限 |
-| --- | --- | --- |
-| `DEMO_CASHIER_PASSWORD` | `cashier` | 收款、查詢 |
-| `DEMO_ADMIN_PASSWORD` | `admin` | 另可全額退款 |
-
-```sh
-java -jar payment-demo/target/payment-demo-0.1.0-SNAPSHOT.jar
-```
-
-開啟 `http://127.0.0.1:8080` 登入收款台。
 
 ### 試一筆模擬收款
 
@@ -158,10 +168,26 @@ PLAYWRIGHT_CORE_PATH=/tmp/paymentkit-browser/node_modules/playwright-core/index.
 | POST | `/api/transactions/{id}/refund` | ADMIN 全額退款 |
 | POST | `/payments/ecpay/notify` | 綠界付款通知（驗證檢查碼後處理） |
 
+## 部署到網路上
+
+同一個 Docker 映像檔，選一個平台即可。公開展示請維持 `LINEPAY_MODE=mock`，並自己設定登入密碼（可以只公開 `cashier` 的密碼給訪客）。
+
+| 平台 | 費用 | 怎麼做 |
+| --- | --- | --- |
+| **Render** | 免費（閒置會休眠） | Dashboard → New → Blueprint，選這個 repo，依提示填兩組密碼（設定在 `render.yaml`） |
+| **Fly.io** | 依用量，閒置自動停機 | `fly launch --no-deploy --copy-config` → `fly secrets set DEMO_CASHIER_PASSWORD=... DEMO_ADMIN_PASSWORD=...` → `fly deploy`（設定在 `fly.toml`） |
+| **Cloudflare Containers** | Workers 付費方案 | `cd cloudflare && npm ci && npx wrangler login`，`npx wrangler secret put` 兩組密碼後 `npx wrangler deploy` |
+| **自己的主機 + Cloudflare Tunnel** | 主機費用 | `cp .env.example .env` 填 `CLOUDFLARE_TUNNEL_TOKEN` → `./deploy/deploy.sh tunnel`；Public Hostname 的 Service 填 `http://app:8080` |
+| **自己的主機 + 網域** | 主機費用 | `.env` 填 `DOMAIN`，DNS 指到主機、開 80／443 → `./deploy/deploy.sh caddy`（自動 HTTPS） |
+
+新主機可先執行 `./deploy/install-docker.sh` 安裝 Docker（Ubuntu／Debian）。部署後可用 `python3 scripts/docker_smoke.py https://你的網址 cashier密碼 admin密碼` 驗證。
+
+Render、Fly.io、Cloudflare 的磁碟不保留，休眠或重新部署後交易紀錄會清空，適合展示；自己的主機會保留在 Docker volume。HTTPS 平台都已設定 `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`，並信任反向代理的 `X-Forwarded-*`，登入導向會維持 HTTPS。
+
 ## 部署與使用限制
 
 - **資料**：從根目錄啟動時存在 `data/paymentkit.mv.db`（不進版控）；重啟要沿用同一個工作目錄，或設定固定的 `DEMO_DB_URL`，`DEMO_DB_PASSWORD` 可設定資料庫密碼。請備份資料檔，**不要刪除資料庫來重試結果不明的付款**。H2 檔案資料庫只適合單一實例，不要讓多個 JVM 同時開同一個檔案。
-- **連線**：預設只綁定 `127.0.0.1`。手機連線要部署在可信任的 HTTPS 入口，設定 `SERVER_ADDRESS` 並啟用 `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`；不要把登入密碼暴露在公開 HTTP。
+- **連線**：直接執行 jar 時預設只綁定 `127.0.0.1`（Docker 映像檔內綁 `0.0.0.0`，由 compose 只對主機的 `127.0.0.1` 開放）。手機連線要部署在可信任的 HTTPS 入口，設定 `SERVER_ADDRESS` 並啟用 `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`；不要把登入密碼暴露在公開 HTTP。
 - **日誌**：不要開啟請求本文或金流回應的除錯日誌。
 - **模式**：畫面明顯標示 MOCK／SANDBOX，交易會記錄建立時的模式；切換模式後，不能對舊模式的交易送單或查詢。
 - **範圍**：以兩組後端帳號示範權限，不含多店／多租戶隔離、帳戶管理、備援與監控。每筆付款最多退款一次，明確拒絕後交由人工處理。交易紀錄是狀態紀錄，不是完整的不可變稽核帳本。綠界的信用卡退款由商家後台處理。

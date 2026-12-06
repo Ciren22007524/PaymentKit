@@ -3,3 +3,6 @@
 .env
 .idea/
 *.iml
+cloudflare/node_modules/
+cloudflare/.wrangler/
+cloudflare/.wrangler-dist/

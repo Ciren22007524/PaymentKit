@@ -15,3 +15,14 @@ jobs:
       - run: mvn -B -ntp install
       - run: mvn -B -ntp -f examples/library-consumer/pom.xml verify
       - run: python3 scripts/smoke.py
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start with docker compose
+        run: docker compose up -d --build
+      - name: Smoke test
+        run: python3 scripts/docker_smoke.py
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
