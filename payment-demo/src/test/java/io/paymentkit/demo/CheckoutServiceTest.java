@@ -123,9 +123,15 @@ class CheckoutServiceTest {
     @Test void unresolvedFirstBatchDoesNotStarveLaterOrders() {
         TransactionStore store=new TransactionStore(db);
         Transaction last=null;
-        for (int i=0;i<101;i++) { last=create(); store.claimPayment(last.id()); }
+        for (int i=0;i<101;i++) {
+            last=create(); store.claimPayment(last.id());
+            // Claims can share a timestamp; space them out so the last order is outside the first batch.
+            db.update("UPDATE payment_transaction SET updated_at=DATEADD('SECOND',?,CURRENT_TIMESTAMP) WHERE id=?", i-200, last.id());
+        }
         when(gateway.findPayment(anyString())).thenReturn(Result.unknown());
-        service.reconcilePending(); service.reconcilePending();
+        service.reconcilePending();
+        verify(gateway,never()).findPayment(last.orderId());
+        service.reconcilePending();
         verify(gateway).findPayment(last.orderId());
         assertEquals(PAYMENT_PENDING,service.get(last.id()).status());
     }

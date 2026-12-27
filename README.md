@@ -160,7 +160,7 @@ PLAYWRIGHT_CORE_PATH=/tmp/paymentkit-browser/node_modules/playwright-core/index.
 
 ## 部署與使用限制
 
-- **資料**：從根目錄啟動時存在 `data/paymentkit.mv.db`（不進版控）；重啟要沿用同一個工作目錄，或設定固定的 `DEMO_DB_URL`，`DEMO_DB_PASSWORD` 可設定資料庫密碼。請備份資料檔，**不要刪除資料庫來重試結果不明的付款**。H2 檔案資料庫只適合單一實例，不要讓多個 JVM 同時開同一個檔案。
+- **資料**：從根目錄啟動時存在 `data/paymentkit.mv.db`（不進版控）；重啟要沿用同一個工作目錄，或設定固定的 `DEMO_DB_URL`，`DEMO_DB_PASSWORD` 可設定資料庫密碼。每次提交會立即寫入檔案，程式當掉不會遺失已提交的交易；主機斷電仍可能遺失最後幾筆。請備份資料檔，**不要刪除資料庫來重試結果不明的付款**。H2 檔案資料庫只適合單一實例，不要讓多個 JVM 同時開同一個檔案。
 - **連線**：預設只綁定 `127.0.0.1`。手機連線要部署在可信任的 HTTPS 入口，設定 `SERVER_ADDRESS` 並啟用 `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`；不要把登入密碼暴露在公開 HTTP。
 - **日誌**：不要開啟請求本文或金流回應的除錯日誌。
 - **模式**：畫面明顯標示 MOCK／SANDBOX，交易會記錄建立時的模式；切換模式後，不能對舊模式的交易送單或查詢。

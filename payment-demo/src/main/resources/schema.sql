@@ -1,3 +1,7 @@
+-- H2 writes commits to the file up to 500 ms late by default, so a crash could lose a payment
+-- that was already sent. Write every commit before it returns.
+SET WRITE_DELAY 0;
+
 CREATE TABLE IF NOT EXISTS payment_transaction (
     id VARCHAR(36) PRIMARY KEY,
     order_id VARCHAR(64) NOT NULL UNIQUE,
