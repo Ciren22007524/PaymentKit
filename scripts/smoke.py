@@ -79,6 +79,13 @@ def main():
                     time.sleep(.25)
             raise AssertionError('Demo readiness timed out')
 
+        def crash():
+            # SIGKILL: no shutdown hook runs, so only data already written to the file survives.
+            nonlocal process
+            process.kill()
+            process.wait(timeout=15)
+            process = None
+
         def stop():
             nonlocal process
             if process is not None:
@@ -105,7 +112,7 @@ def main():
             pending = request('cashier', '/transactions', 'POST', {'amount': 85}, expected=201)
             path = f'/transactions/{pending["id"]}'
             assert request('cashier', path+'/pay', 'POST', {'oneTimeKey': 'mock-timeout'})['status'] == 'PAYMENT_PENDING'
-            stop()
+            crash()
             start()
             recovered = request('cashier', path)
             assert recovered['orderId'] == pending['orderId'] and recovered['status'] == 'PAYMENT_PENDING'
@@ -115,7 +122,7 @@ def main():
             stop()
             log_text = log_path.read_text()
             assert 'mock-approved' not in log_text and 'mock-timeout' not in log_text
-            print('HTTP smoke passed: 85 TWD payment, duplicate protection, CSRF, refund authorization, refund, process restart, pending reconciliation, no payment-code logs.')
+            print('HTTP smoke passed: 85 TWD payment, duplicate protection, CSRF, refund authorization, refund, restart after a crash, pending reconciliation, no payment-code logs.')
         finally:
             stop()
 
